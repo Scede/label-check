@@ -1,7 +1,7 @@
 // Keeps a copy of the app on the phone so it opens and runs with no signal.
 // Bump VERSION whenever any file changes so phones pick up the new copy.
-const VERSION = 'labelcheck-v2';
-const FILES = ['./', './index.html', './analyze.js', './codes.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const VERSION = 'labelcheck-v3';
+const FILES = ['./', './index.html', './analyze.js', './key.js', './keys.js', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));

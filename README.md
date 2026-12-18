@@ -1,33 +1,68 @@
 # Label check (phone app)
 
-Offline phone web app that checks a micromirror label is genuine.
+Offline phone web app that checks a micromirror piece is genuine by finding a
+hidden key: a few percent of mirrors, scattered through the whole design, set
+to secret angles. Works on any die-cut piece, at any size, cut anywhere from
+the wallpaper and turned any way.
+
+## Using it
+1. Open the app once with signal (it then works offline; "Add to Home Screen" to install).
+2. Lay the piece flat. Tap Start camera; the torch turns on.
+3. Use the Box size slider so the box sits inside the piece. Hold about a hand-width away (closer for small pieces).
+4. Tap Check label and tilt the phone in a slow circle until the disc is green (about 5 to 10 seconds).
 
 ## Files
 - index.html: the app screen
-- analyze.js: the maths (quick flash check + hidden mirror code reader)
-- codes.js: the hidden codes the app recognises
-- sw.js, manifest.webmanifest, icons: make it installable and offline
-- tests/: `node tests/test-code-sim.js` and `node tests/test-flash.js`
+- key.js: hidden key reader
+- keys.js: the keys the app recognises
+- analyze.js: quick flash check (for pieces without a key)
+- sw.js, manifest.webmanifest, icons: installable and offline
+- tests/sim-key.js: simulated camera scans of genuine pieces and fakes (`node tests/sim-key.js`)
+- tests/test-flash.js: quick flash check test
 
 When any file changes, bump VERSION in sw.js so phones pick up the new copy.
 
-## Hidden mirror code (spec for the design software)
-- A square patch of 6 x 6 cells, suggested 6 to 9 mm across (1 to 1.5 mm cells).
-- Cell numbering: left to right, top to bottom, 0 to 35, with the patch's "up" edge at the top.
-- The 4 corner cells (0, 5, 30, 35) are flat (tilt 0): reference marks.
-- The other 32 cells, in order, carry the code: 32 numbers from 0 to 7.
-  Every mirror in a cell tilts the same way: 15 degrees from flat, in direction
-  number x 45 degrees (0 = toward +x / right, 2 = toward +y, and so on).
-- The app accepts the patch at any quarter turn, up to 12 degrees off square,
-  and with either sign convention, and reads it with the label lying flat.
+## Hidden key spec (for the design software)
+A key is a list of 8 mirror directions, each [tilt, direction] in degrees:
+tilt from flat, and the compass direction of the tilt in the design's own
+axes (0 = toward +x, 90 = toward +y). Current key "Lumenco key 1":
 
-## Pass rule
-Genuine when at least 70% of code cells match a known code and at most 25%
-read as a different direction. A random or eye-copied pattern matches about 1
-cell in 8, so 70% by chance is far below 1 in a billion.
+    [6.1, 84], [7.7, 8], [13.2, 295], [9.3, 209],
+    [13.9, 76], [12.6, 125], [12.9, 160], [13.8, 260]
+
+To add the key to a design:
+1. Key mirrors: pick about 5% of mirrors at random, spread evenly over the
+   whole design (no area bigger than about 1 mm without some). Give each one
+   of the 8 key directions, in equal shares. Small clusters (for example 2x2
+   mirrors) are fine and make the flash brighter.
+2. Quiet zone: no other mirror in the design may point within 6 degrees of
+   any key direction. Mirrors that would are nudged out to the 6 degree edge.
+   This dark ring around each key angle is what makes the key stand out.
+3. Everything else in the design stays as it is.
+
+Keys must have tilts between about 6 and 14 degrees and be at least 7.5
+degrees apart from each other. New keys can be made for different customers
+or product lines.
+
+## How the reader decides
+For each camera pixel inside the box, the phone's tilt sensor and camera
+field of view give the mirror direction that would flash back into the
+camera. Over the scan it builds a map of brightness against mirror
+direction. Genuine pieces show 8 bright spots with dark rings. The reader
+tries every turn of the piece and a small overall shift (the torch sits beside
+the camera), then passes the piece if at least 7 of 8 key directions land
+within 1.5 degrees of a spot, the average miss is under 0.9 degrees, and there
+are no more than 2 strong stray spots.
+
+## Simulation results (tests/sim-key.js)
+Genuine pieces pass at 12x18 mm (held close) up to 60x40 mm, turned any way,
+cut anywhere, with 3% to 5% key mirrors and camera view errors of +-7 degrees.
+Flat prints, holographic foil or glitter, and look-alike micromirror designs
+without the key always fail. A piece with a different key does not pass.
 
 ## Known limits
-- A physical moulded copy of a real label carries the same code and passes.
+- A piece physically moulded from a real one carries the key and passes.
   Planned second layer: signed printed serial + duplicate detection on sync.
-- Untested on real phones and real samples: tilt sensor sign, peak width,
-  torch strength and the 15 degree tilt all need checking with real labels.
+- Not yet tested on real phones or real pieces. Things to tune with samples:
+  tilt sensor sign (setting "Mirror the angle sign"), camera view angle
+  (setting "Camera view"), flash strength, and how sharp the spots are.

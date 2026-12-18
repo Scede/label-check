@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Label check</title>
-<meta name="claude:search" content="A phone web app that checks whether a micromirror security label is genuine, offline. The person lays the label flat, points the rear camera at it with the torch on and tilts the phone to each dot on a target; the app reads a hidden mirror code from the angles at which the label flashes. Dark blue camera screen with a framing box, a tilt target and one large button.">
+<meta name="claude:search" content="A phone web app that checks whether a micromirror security piece is genuine, offline. The person lays the piece flat, points the rear camera at it with the torch on and tilts the phone in a circle; the app looks for hidden mirror angles scattered through the design. Dark blue camera screen with a resizable box, a tilt progress disc and one large button.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0a2540">
 <link rel="icon" href="icon-192.png">
@@ -19,23 +19,20 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-app
 header{padding:14px 18px 6px}
 h1{font-weight:300;font-size:32px;line-height:1.05;margin:0}
 header p{margin:4px 0 0;color:var(--sky);font-size:15px}
-#stage{position:relative;flex:1;min-height:320px;margin:10px 16px;border-radius:18px;overflow:hidden;background:#061a2e}
+#stage{position:relative;flex:1;min-height:320px;margin:10px 16px 6px;border-radius:18px;overflow:hidden;background:#061a2e}
 video{width:100%;height:100%;object-fit:cover;display:block}
-#box{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid var(--sky);border-radius:14px;box-shadow:0 0 0 999px rgba(6,26,46,.45);transition:border-color .2s}
+#box{position:absolute;left:50%;top:50%;width:40%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid var(--sky);border-radius:10px;box-shadow:0 0 0 999px rgba(6,26,46,.45);transition:border-color .2s}
 #box.busy{border-color:var(--pink)}
-#box::before{content:"";position:absolute;inset:-3px auto auto 50%;width:18px;height:10px;transform:translateX(-50%);background:var(--sky);clip-path:polygon(50% 0,100% 100%,0 100%)}
 #hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:17px;font-weight:600;text-shadow:0 1px 4px #000;padding:0 12px}
 #idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--sky)}
-#bar{position:absolute;left:0;top:0;height:5px;width:0;background:var(--pink)}
-#target{position:absolute;right:10px;top:10px;width:34%;max-width:150px;aspect-ratio:1;background:rgba(6,26,46,.8);border-radius:50%}
-#target circle.dot{fill:none;stroke:var(--sky);stroke-width:3}
-#target circle.dot.done{fill:var(--ok);stroke:var(--ok)}
-#target circle#cur{fill:var(--pink)}
+#disc{position:absolute;right:10px;top:10px;width:34%;max-width:150px;aspect-ratio:1;border-radius:50%;background:rgba(6,26,46,.85)}
+.sizer{display:flex;align-items:center;gap:12px;margin:0 16px 10px;color:var(--sky);font-size:15px}
+.sizer input{flex:1;accent-color:var(--sky);height:44px}
 .controls{padding:0 16px 18px;display:grid;gap:10px}
 button{font:600 18px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:52px;border-radius:14px;border:0;background:var(--sky);color:var(--bg);cursor:pointer}
 button.ghost{background:transparent;color:var(--sky);border:2px solid var(--sky);min-height:44px;font-size:16px}
 button:disabled{opacity:.45}
-button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .row{display:flex;gap:10px}.row button{flex:1}
 #result{display:none;margin:0 16px 12px;padding:16px;border-radius:16px;background:#0f3157}
 #result h2{margin:0 0 4px;font-size:26px;font-weight:600}
@@ -51,7 +48,7 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
 <body>
 <header>
   <h1>Label check</h1>
-  <p>Lay the label flat, torch on, code patch in the box with the arrow up. Tap Check, then tilt to each dot.</p>
+  <p>Lay the piece flat with the torch on. Fit the box inside the piece, tap Check, then tilt the phone in a slow circle until the disc fills.</p>
   <p id="offline" class="small" hidden>No signal. That's fine, checks work offline.</p>
 </header>
 
@@ -59,24 +56,18 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
   <video id="cam" playsinline muted autoplay></video>
   <div id="idle"><p>Tap <b>Start camera</b> to begin.<br>Allow camera and motion access when your phone asks.</p></div>
   <div id="box" hidden></div>
-  <svg id="target" viewBox="-30 -30 60 60" hidden aria-label="Tilt target">
-    <circle cx="0" cy="0" r="20" fill="none" stroke="rgba(143,211,255,.25)" stroke-width="1"/>
-    <g id="dots"></g>
-    <circle id="cur" r="3" cx="0" cy="0"/>
-  </svg>
-  <div id="bar"></div>
+  <canvas id="disc" width="150" height="150" hidden aria-label="Tilt progress"></canvas>
   <div id="hint"></div>
 </div>
+<div class="sizer" id="sizer" hidden><label for="boxSize">Box size</label><input id="boxSize" type="range" min="12" max="80" value="40"></div>
 
 <section id="result" aria-live="polite">
   <h2 id="rTitle"></h2>
   <div id="rText"></div>
-  <div id="meters">
-    <div class="small" style="margin-top:10px" id="m1l">Code cells matched</div>
-    <div class="meter"><i id="m1"></i></div>
-    <div class="small" style="margin-top:6px" id="m2l">Tilt angles covered</div>
-    <div class="meter"><i id="m2"></i></div>
-  </div>
+  <div class="small" style="margin-top:10px" id="m1l">Hidden angles found</div>
+  <div class="meter"><i id="m1"></i></div>
+  <div class="small" style="margin-top:6px" id="m2l">Tilt angles covered</div>
+  <div class="meter"><i id="m2"></i></div>
 </section>
 
 <div class="controls">
@@ -87,12 +78,16 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
 
 <details>
   <summary>More options and settings for testing</summary>
-  <p class="small">Quick flash check: for labels without a hidden code. It only tells a flat print from a micromirror surface, so it can't catch close fakes.</p>
+  <p class="small">Quick flash check: for pieces without the hidden key. It only tells a flat print from a micromirror surface, so it can't catch close fakes.</p>
   <button id="quick" class="ghost" disabled>Quick flash check</button>
   <p class="small">Settings are for tuning with real samples and are saved on this phone only.</p>
-  <label>Code: cells that must match <input id="minMatch" type="number" step="0.05" inputmode="decimal"></label>
-  <label>Code: flash needed to read a cell <input id="minStrength" type="number" step="0.1" inputmode="decimal"></label>
-  <label>Code: longest scan (seconds) <input id="maxSecs" type="number" step="1" inputmode="decimal"></label>
+  <label>Key: spot strength needed <input id="minScore" type="number" step="0.05" inputmode="decimal"></label>
+  <label>Key: angle tolerance (degrees) <input id="tol" type="number" step="0.1" inputmode="decimal"></label>
+  <label>Key: stray spots allowed <input id="maxExtra" type="number" step="1" inputmode="numeric"></label>
+  <label>Key: torch offset allowance (degrees) <input id="maxShift" type="number" step="0.5" inputmode="decimal"></label>
+  <label>Camera view, short side (degrees) <input id="fov" type="number" step="1" inputmode="decimal"></label>
+  <label>Mirror the angle sign <input id="flip" type="number" step="1" min="-1" max="1" inputmode="numeric"></label>
+  <label>Longest scan (seconds) <input id="maxSecs" type="number" step="1" inputmode="decimal"></label>
   <label>Quick: cell must change by <input id="cellSwing" type="number" step="0.05" inputmode="decimal"></label>
   <label>Quick: flashing area for genuine <input id="activeGenuine" type="number" step="0.01" inputmode="decimal"></label>
   <label>Quick: flash strength for genuine <input id="glintGenuine" type="number" step="0.1" inputmode="decimal"></label>
@@ -102,45 +97,55 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
 </details>
 
 <script src="analyze.js"></script>
-<script src="codes.js"></script>
+<script src="key.js"></script>
+<script src="keys.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
-  const L = window.LabelCheck;
-  const DEF = { minMatch: 0.7, minStrength: 2.2, maxSecs: 25, cellSwing: L.DEFAULTS.cellSwing, activeGenuine: L.DEFAULTS.activeGenuine, glintGenuine: L.DEFAULTS.glintGenuine, secs: 4 };
+  const L = window.LabelCheck, MK = window.MirrorKey;
+  const DEF = {
+    minScore: MK.DEFAULT_OPTS.minScore, tol: MK.DEFAULT_OPTS.tol, maxExtra: MK.DEFAULT_OPTS.maxExtra, maxShift: MK.DEFAULT_OPTS.maxShift,
+    fov: 59, flip: 1, maxSecs: 30,
+    cellSwing: L.DEFAULTS.cellSwing, activeGenuine: L.DEFAULTS.activeGenuine, glintGenuine: L.DEFAULTS.glintGenuine, secs: 4,
+  };
   const KEYS = Object.keys(DEF);
+  const SCAN_RADIUS = 16;  // degrees of mirror direction the scan should cover
+  const GRID = 40;         // analysis samples across the box
   const cam = $('cam'), box = $('box'), hint = $('hint');
   let stream = null, track = null, torchOn = false, busy = false, stopEarly = false;
-  let tilt = null; // latest {ax, ay} from the motion sensor, degrees
+  let ori = null; // latest {alpha, beta, gamma} from the motion sensor
 
   // ---- settings ----
   function loadSettings() {
     let s = {};
-    try { s = JSON.parse(localStorage.getItem('labelcheck.settings') || '{}'); } catch (e) {}
+    try { s = JSON.parse(localStorage.getItem('labelcheck.settings2') || '{}'); } catch (e) {}
     const d = Object.assign({}, DEF, s);
     for (const k of KEYS) $(k).value = d[k];
+    try { const b = localStorage.getItem('labelcheck.box'); if (b) $('boxSize').value = b; } catch (e) {}
+    sizeBox();
   }
   function settings() {
     const o = {};
     for (const k of KEYS) { const v = parseFloat($(k).value); o[k] = isNaN(v) ? DEF[k] : v; }
     return o;
   }
-  function saveSettings() { try { localStorage.setItem('labelcheck.settings', JSON.stringify(settings())); } catch (e) {} }
+  function saveSettings() { try { localStorage.setItem('labelcheck.settings2', JSON.stringify(settings())); } catch (e) {} }
   for (const k of KEYS) $(k).addEventListener('change', saveSettings);
-  $('reset').addEventListener('click', () => { try { localStorage.removeItem('labelcheck.settings'); } catch (e) {} loadSettings(); });
+  $('reset').addEventListener('click', () => { try { localStorage.removeItem('labelcheck.settings2'); } catch (e) {} loadSettings(); });
+  function sizeBox() { box.style.width = $('boxSize').value + '%'; }
+  $('boxSize').addEventListener('input', () => { sizeBox(); try { localStorage.setItem('labelcheck.box', $('boxSize').value); } catch (e) {} });
   loadSettings();
 
   // ---- motion sensor ----
-  // Phone held screen up over a flat label: gamma = tilt left/right, beta = tilt toward/away.
-  function onTilt(e) { if (e.beta != null && e.gamma != null) tilt = { ax: e.gamma, ay: e.beta }; }
-  async function startTilt() {
+  function onOri(e) { if (e.beta != null && e.gamma != null) ori = { alpha: e.alpha || 0, beta: e.beta, gamma: e.gamma }; }
+  async function startMotion() {
     try {
       if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
         const r = await DeviceOrientationEvent.requestPermission(); // iPhone asks the user
         if (r !== 'granted') return false;
       }
     } catch (e) { return false; }
-    addEventListener('deviceorientation', onTilt);
+    addEventListener('deviceorientation', onOri);
     return true;
   }
 
@@ -158,80 +163,86 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
       return;
     }
     $('start').disabled = true;
-    const tiltAsked = startTilt(); // must start from the tap on iPhone
+    const motionAsked = startMotion(); // must start from the tap on iPhone
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     } catch (e) {
       $('idle').textContent = 'Camera access was refused or is unavailable (' + e.name + '). Allow camera access for this app in your browser settings, then reload.';
       $('start').disabled = false;
       return;
     }
-    await tiltAsked;
+    await motionAsked;
     cam.srcObject = stream;
     track = stream.getVideoTracks()[0];
-    $('idle').hidden = true; box.hidden = false;
+    $('idle').hidden = true; box.hidden = false; $('sizer').hidden = false;
     $('start').hidden = true; $('check').hidden = false; $('quick').disabled = false;
     const caps = track.getCapabilities ? track.getCapabilities() : {};
     if (caps.torch) { $('torch').hidden = false; await setTorch(true); }
-    hint.textContent = torchOn ? 'Put the code patch in the box, about a hand-width away.'
-      : 'Turn on a small bright light right beside the camera, then put the code patch in the box.';
+    hint.textContent = torchOn ? 'Hold about a hand-width away and fit the box inside the piece.'
+      : 'Turn on a small bright light right beside the camera, then fit the box inside the piece.';
   }
   $('start').addEventListener('click', start);
   $('torch').addEventListener('click', () => setTorch(!torchOn));
   $('done').addEventListener('click', () => { stopEarly = true; });
 
-  // ---- sampling: brightness of a grid of cells inside the box ----
-  const cv = document.createElement('canvas');
-  const cx = cv.getContext('2d', { willReadFrequently: true });
-  // inset: share of each cell's edge to skip, so neighbouring cells don't bleed in.
-  function grab(grid, inset) {
+  // ---- where the box sits in the camera image ----
+  function boxView() {
     const vw = cam.videoWidth, vh = cam.videoHeight;
     if (!vw) return null;
-    const px8 = 8, size = grid * px8;
-    cv.width = cv.height = size;
     const sr = $('stage').getBoundingClientRect(), br = box.getBoundingClientRect();
     const scale = Math.max(sr.width / vw, sr.height / vh);
     const ox = (sr.width - vw * scale) / 2, oy = (sr.height - vh * scale) / 2;
-    const sx = (br.left - sr.left - ox) / scale, sy = (br.top - sr.top - oy) / scale, sw = br.width / scale;
-    cx.drawImage(cam, sx, sy, sw, sw, 0, 0, size, size);
-    const px = cx.getImageData(0, 0, size, size).data;
-    const out = new Float32Array(grid * grid), cnt = new Uint16Array(grid * grid);
-    const lo = Math.floor(px8 * inset), hi = px8 - lo;
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-      const ix = x % px8, iy = y % px8;
-      if (ix < lo || ix >= hi || iy < lo || iy >= hi) continue;
-      const i = (y * size + x) * 4, c = Math.floor(y / px8) * grid + Math.floor(x / px8);
-      out[c] += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; cnt[c]++;
-    }
-    for (let c = 0; c < out.length; c++) out[c] /= cnt[c] || 1;
-    return out;
+    const x0 = (br.left - sr.left - ox) / scale, y0 = (br.top - sr.top - oy) / scale, side = br.width / scale;
+    return { x0, y0, side, vw, vh };
   }
 
-  // ---- tilt target ----
-  const R = 20 / L.TILT; // drawing units per degree
-  $('dots').innerHTML = L.SYMBOLS.map(([x, y], k) => `<circle class="dot" id="dot${k}" r="4" cx="${x * R}" cy="${y * R}"/>`).join('');
-  function drawTarget(visited) {
-    L.SYMBOLS.forEach(([x, y], k) => {
-      $('dot' + k).classList.toggle('done', visited.some(([vx, vy]) => Math.hypot(vx - x, vy - y) <= 3));
-    });
-    if (tilt) {
-      $('cur').setAttribute('cx', Math.max(-28, Math.min(28, tilt.ax * R)));
-      $('cur').setAttribute('cy', Math.max(-28, Math.min(28, tilt.ay * R)));
+  const cv = document.createElement('canvas');
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  function grabGray(v, n) {
+    cv.width = cv.height = n;
+    cx.drawImage(cam, v.x0, v.y0, v.side, v.side, 0, 0, n, n);
+    const px = cx.getImageData(0, 0, n, n).data, out = new Uint8Array(n * n);
+    for (let i = 0; i < n * n; i++) out[i] = Math.round(0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]);
+    return out;
+  }
+  // Camera field of view across the image width, from the short-side setting.
+  function fovAcrossWidth(vw, vh, shortFov) {
+    if (vw <= vh) return shortFov;
+    return 2 * Math.atan(Math.tan(shortFov * Math.PI / 360) * vw / vh) * 180 / Math.PI;
+  }
+
+  // ---- tilt progress disc ----
+  const dctx = $('disc').getContext('2d');
+  function drawDisc(map) {
+    const W = 150, c = W / 2, s = (W / 2 - 6) / SCAN_RADIUS;
+    dctx.clearRect(0, 0, W, W);
+    dctx.fillStyle = '#ffffff22';
+    dctx.beginPath(); dctx.arc(c, c, SCAN_RADIUS * s, 0, 7); dctx.fill();
+    dctx.fillStyle = '#4be3a3';
+    for (let by = 0; by < MK.NB; by++) for (let bx = 0; bx < MK.NB; bx++) {
+      if (map.count[by * MK.NB + bx] < 20) continue;
+      const tx = bx * MK.BIN - MK.RANGE, ty = by * MK.BIN - MK.RANGE;
+      if (tx * tx + ty * ty > SCAN_RADIUS * SCAN_RADIUS) continue;
+      dctx.fillRect(c + (tx - 0.5) * s, c - (ty + 0.5) * s, s + 0.5, s + 0.5);
+    }
+    if (ori) {
+      dctx.fillStyle = '#ff5c8a';
+      dctx.beginPath(); dctx.arc(c + Math.max(-20, Math.min(20, ori.gamma)) * s, c - Math.max(-20, Math.min(20, -ori.beta)) * s, 5, 0, 7); dctx.fill();
     }
   }
 
   // ---- results ----
   const TEXT = {
-    genuine: ['Genuine', 'The hidden mirror code matched.'],
-    unclear: ['Not sure, scan again', 'Part of the code matched. Keep the label flat and the patch in the box, and move slowly to each dot.'],
-    incomplete: ['Scan not finished', 'Tilt the phone until every dot on the target turns green.'],
-    fail: ['Not genuine', 'The hidden mirror code was missing or wrong. Scan once more to be sure before rejecting the item.'],
-    retry: ['Try again', ''],
+    genuine: ['Genuine', 'The hidden mirror key was found.'],
+    unclear: ['Not sure, scan again', 'Part of the key was found. Hold steady, keep the box inside the piece, and tilt slowly until the whole disc is green.'],
+    incomplete: ['Scan not finished', 'Tilt further in a circle until the whole disc is green. For small pieces, hold the phone a little closer.'],
+    fail: ['Not genuine', 'The hidden mirror key was not found. Scan once more to be sure before rejecting the item.'],
+    retry: ['Try again', 'Not enough camera frames. Hold the phone over the piece and try again.'],
   };
   const QTEXT = {
-    genuine: ['Micromirror surface', 'The label flashes like a micromirror surface. This quick check cannot catch close fakes; use the hidden code check where the label has one.'],
+    genuine: ['Micromirror surface', 'The piece flashes like a micromirror surface. This quick check cannot catch close fakes; use Check label for pieces with the hidden key.'],
     unclear: ['Not sure, try again', 'Some flashing was seen, but not enough to be confident.'],
-    fail: ['No micromirror flash', 'The label did not flash like a micromirror surface. A flat print or copy looks like this.'],
+    fail: ['No micromirror flash', 'The piece did not flash like a micromirror surface. A flat print or copy looks like this.'],
     retry: ['Try again', ''],
   };
 
@@ -239,11 +250,11 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
     const el = $('result');
     el.className = r.verdict; el.style.display = 'block';
     let t = text[r.verdict][1];
-    if (r.verdict === 'genuine' && r.design) t += ' Design: ' + r.design + '.';
+    if (r.verdict === 'genuine' && r.design) t += ' Key: ' + r.design + '.';
     $('rTitle').textContent = text[r.verdict][0];
-    $('rText').textContent = r.reason && text[r.verdict][1] === '' ? r.reason : t;
-    $('m1l').textContent = m1l; $('m1').style.width = Math.round(Math.min(1, m1) * 100) + '%';
-    $('m2l').textContent = m2l; $('m2').style.width = Math.round(Math.min(1, m2) * 100) + '%';
+    $('rText').textContent = t || r.reason || '';
+    $('m1l').textContent = m1l; $('m1').style.width = Math.round(Math.max(0, Math.min(1, m1)) * 100) + '%';
+    $('m2l').textContent = m2l; $('m2').style.width = Math.round(Math.max(0, Math.min(1, m2)) * 100) + '%';
     el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
@@ -253,45 +264,48 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
     $('result').style.display = 'none';
   }
   function end() {
-    box.classList.remove('busy'); $('bar').style.width = '0'; $('target').setAttribute('hidden', ''); $('done').hidden = true;
+    box.classList.remove('busy'); $('disc').setAttribute('hidden', ''); $('done').hidden = true;
     busy = false; $('check').disabled = false; $('quick').disabled = false;
     hint.textContent = 'Tap Check label to scan again.';
   }
 
-  // Hidden code check: tilt to each dot while the camera watches the code cells.
+  // Hidden key check.
   async function check() {
     if (busy) return;
-    if (!tilt) {
-      // No motion sensor readings: fall back to the quick check.
+    if (!ori) {
       hint.textContent = 'Tilt sensor not available, running the quick flash check instead.';
       return quick();
     }
     begin();
-    const s = settings(), samples = [], t0 = performance.now(), maxMs = s.maxSecs * 1000;
-    $('target').removeAttribute('hidden'); $('done').hidden = false;
-    hint.textContent = 'Keep the patch in the box and tilt to each dot.';
+    const s = settings(), map = MK.newMap(), t0 = performance.now(), maxMs = s.maxSecs * 1000;
+    $('disc').removeAttribute('hidden'); $('done').hidden = false;
+    hint.textContent = 'Tilt slowly in a circle until the disc is green.';
     let doneAt = 0;
     await new Promise(fin => {
       const tick = () => {
         const el = performance.now() - t0;
-        const cells = grab(L.CODE_N, 0.25);
-        if (cells && tilt) samples.push({ ax: tilt.ax, ay: tilt.ay, cells });
-        const visited = samples.map(p => [p.ax, p.ay]);
-        drawTarget(visited);
-        $('bar').style.width = Math.min(100, el / maxMs * 100) + '%';
-        if (!doneAt && L.coverage(visited) >= 1) { doneAt = el; hint.textContent = 'All dots done, back to flat…'; }
-        if (stopEarly || el >= maxMs || (doneAt && el - doneAt > 1200)) fin(); else setTimeout(tick, 50);
+        const v = boxView();
+        if (v && ori) {
+          const gray = grabGray(v, GRID);
+          MK.addFrame(map, gray, GRID, GRID,
+            { imgW: v.vw, imgH: v.vh, x0: v.x0, y0: v.y0, step: v.side / GRID, fovH: fovAcrossWidth(v.vw, v.vh, s.fov) }, ori);
+        }
+        drawDisc(map);
+        if (!doneAt && MK.coverage(map, SCAN_RADIUS) >= 0.95) { doneAt = el; hint.textContent = 'Disc full, checking…'; }
+        if (stopEarly || el >= maxMs || (doneAt && el - doneAt > 800)) fin(); else setTimeout(tick, 40);
       };
       tick();
     });
-    const r = L.verifyCode(samples, L.KNOWN, { minMatch: s.minMatch, minStrength: s.minStrength });
-    show(r, TEXT, r.match || 0, 'Code cells matched', r.cover || 0, 'Tilt angles covered');
-    $('dbg').textContent = `Last code scan: ${samples.length} readings, matched ${Math.round((r.match || 0) * 100)}%, wrong ${Math.round((r.wrong || 0) * 100)}%, unread ${Math.round((r.unread || 0) * 100)}%, turn ${r.turn ?? '-'}°, level offset ${r.offset ? r.offset.map(v => v.toFixed(1)).join(', ') : '-'}`;
+    hint.textContent = 'Checking…';
+    await new Promise(r => setTimeout(r, 30)); // let the screen update
+    const r = MK.verifyKey(map, MK.KEYS, { minScore: s.minScore, tol: s.tol, maxExtra: s.maxExtra, maxShift: s.maxShift, flips: [s.flip >= 0 ? 1 : -1] });
+    show(r, TEXT, (r.pass || 0) / (r.keys || 8), `Hidden angles found: ${r.pass || 0} of ${r.keys || 8}`, r.cover || 0, 'Tilt angles covered');
+    $('dbg').textContent = `Last key scan: ${r.frames} frames, ${r.pass || 0}/${r.keys || '-'} keys, ${r.spots} spots, ${r.extra ?? '-'} stray, mean error ${r.meanErr != null ? r.meanErr.toFixed(2) : '-'}°, turn ${r.rot ?? '-'}°, torch offset ${r.shift ? r.shift.join(', ') : '-'}`;
     end();
   }
   $('check').addEventListener('click', check);
 
-  // Quick flash check: any micromirror flash at all (no code).
+  // Quick flash check: any micromirror flash at all (no key).
   async function quick() {
     if (busy) return;
     begin();
@@ -299,9 +313,12 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
     hint.textContent = 'Tilt slowly left and right…';
     await new Promise(fin => {
       const tick = () => {
-        const el = performance.now() - t0;
-        $('bar').style.width = Math.min(100, el / ms * 100) + '%';
-        const f = grab(12, 0); if (f) frames.push(f);
+        const el = performance.now() - t0, v = boxView();
+        if (v) {
+          const g = grabGray(v, 48), f = new Float32Array(144);
+          for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) f[Math.floor(y / 4) * 12 + Math.floor(x / 4)] += g[y * 48 + x] / 16;
+          frames.push(f);
+        }
         if (el < ms) setTimeout(tick, 60); else fin();
       };
       tick();
@@ -317,7 +334,7 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && stream && !busy) {
       stream.getTracks().forEach(t => t.stop()); stream = track = null; torchOn = false;
-      cam.srcObject = null; box.hidden = true; $('idle').hidden = false;
+      cam.srcObject = null; box.hidden = true; $('sizer').hidden = true; $('idle').hidden = false;
       $('start').hidden = false; $('start').disabled = false; $('check').hidden = true; $('torch').hidden = true; $('quick').disabled = true;
       hint.textContent = '';
     }
@@ -329,7 +346,7 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
   addEventListener('online', () => $('offline').hidden = true);
   addEventListener('offline', () => $('offline').hidden = false);
 
-  window.__labelcheck = { grab, check, quick, setTilt: t => { tilt = t; } }; // used by automated tests
+  window.__labelcheck = { check, quick, setOri: o => { ori = o; } }; // used by automated tests
 }
 </script>
 </body>
