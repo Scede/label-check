@@ -290,8 +290,15 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
     const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(enc.salt), iterations: enc.iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.iv) }, key, b(enc.data));
     const keys = JSON.parse(new TextDecoder().decode(plain));
-    try { localStorage.setItem('labelcheck.keys', JSON.stringify(keys)); } catch (e) {}
+    try { localStorage.setItem('labelcheck.keys', JSON.stringify(keys)); localStorage.setItem('labelcheck.keysIv', enc.iv); } catch (e) {}
     return keys;
+  }
+  // When a new key file ships with the app, the phone asks for the passcode once more.
+  async function keysOutOfDate() {
+    try {
+      const enc = await (await fetch('keys.enc.json')).json();
+      return localStorage.getItem('labelcheck.keysIv') !== enc.iv;
+    } catch (e) { return false; }
   }
   $('unlockForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -309,7 +316,12 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
   // Hidden key check.
   async function check() {
     if (busy) return;
-    const KEYS = savedKeys();
+    let KEYS = savedKeys();
+    if (KEYS && await keysOutOfDate()) {
+      try { localStorage.removeItem('labelcheck.keys'); } catch (e) {}
+      KEYS = null;
+      $('unlockMsg').textContent = 'The app has new keys. Enter the passcode once more.';
+    }
     if (!KEYS) { $('unlock').hidden = false; $('pass').focus(); return; }
     if (!ori) {
       hint.textContent = 'Tilt sensor not available, running the quick flash check instead.';

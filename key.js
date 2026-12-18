@@ -88,6 +88,12 @@
     for (let c = 0; c < NB * NB; c++) {
       const n = map.count[c];
       if (n < 20) continue;
+      if (q === 'mean') {   // average brightness: counts a sparse key glow in full
+        let sum = 0;
+        for (let l = 0; l < LEVELS; l++) sum += map.hist[c * LEVELS + l] * Math.exp(LMIN + (l + 0.5) / LEVELS * (LMAX - LMIN));
+        out[c] = sum / n;
+        continue;
+      }
       let acc = 0, target = n * q;
       for (let l = 0; l < LEVELS; l++) {
         acc += map.hist[c * LEVELS + l];
@@ -153,7 +159,7 @@
     return peak / ring[Math.floor((ring.length - 1) * (opt.ringQ ?? 0.5))];
   }
 
-  const DEFAULT_OPTS = { q: 0.75, peakR: 0, ringR0: 3, ringR1: 5.5, minScore: 1.3, maxShift: 4.5, tol: 1.5, maxExtra: 2, maxErr: 0.9, nms: 3 };
+  const DEFAULT_OPTS = { q: 0.75, peakR: 0, ringR0: 3, ringR1: 5.5, minScore: 1.3, maxShift: 4.5, tol: 1.5, maxExtra: 2, maxErr: 0.9, nms: 3, darkRing: 2.0, floorQ: 0.1 };
 
   // Key score for every map cell at once: how much brighter that direction
   // is than the quiet zone around it.
@@ -212,7 +218,15 @@
     const o = Object.assign({}, DEFAULT_OPTS, opts || {});
     const img = smooth(summarise(map, o.q));
     const q = scoreMap(img, o);
-    const spots = findSpots(q, o.minScore, o.nms);
+    // A key flash sits in a quiet zone: the ring around it is about as dark
+    // as the darkest part of the map. Peaks inside the bright artwork have
+    // a bright ring and are not candidates, however sharp they look.
+    const lit = Array.from(img).filter(v => !isNaN(v)).sort((p, r) => p - r);
+    const floor = lit.length ? Math.max(lit[Math.floor(lit.length * o.floorQ)], 1e-6) : 1;
+    const spots = findSpots(q, o.minScore, o.nms).filter(sp => {
+      const peak = at(img, sp.x, sp.y);
+      return !(o.darkRing > 0) || isNaN(peak) || peak / sp.score <= o.darkRing * floor;
+    });
     // How much of the area where keys can sit has been seen.
     let seen = 0, total = 0;
     for (const keys of Object.values(keysets)) for (const [t] of keys) for (let a = 0; a < 360; a += 10) {
