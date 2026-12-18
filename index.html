@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Label check</title>
+<meta name="claude:search" content="A phone web app that checks whether a micromirror security label is genuine, offline. The person lays the label flat, points the rear camera at it with the torch on and tilts the phone to each dot on a target; the app reads a hidden mirror code from the angles at which the label flashes. Dark blue camera screen with a framing box, a tilt target and one large button.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0a2540">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--ink:#fff;--sky:#8fd3ff;--pink:#ff5c8a;--ok:#4be3a3;--warn:#ffd166}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+header{padding:14px 18px 6px}
+h1{font-weight:300;font-size:32px;line-height:1.05;margin:0}
+header p{margin:4px 0 0;color:var(--sky);font-size:15px}
+#stage{position:relative;flex:1;min-height:320px;margin:10px 16px;border-radius:18px;overflow:hidden;background:#061a2e}
+video{width:100%;height:100%;object-fit:cover;display:block}
+#box{position:absolute;left:50%;top:50%;width:62%;aspect-ratio:1;transform:translate(-50%,-50%);border:3px solid var(--sky);border-radius:14px;box-shadow:0 0 0 999px rgba(6,26,46,.45);transition:border-color .2s}
+#box.busy{border-color:var(--pink)}
+#box::before{content:"";position:absolute;inset:-3px auto auto 50%;width:18px;height:10px;transform:translateX(-50%);background:var(--sky);clip-path:polygon(50% 0,100% 100%,0 100%)}
+#hint{position:absolute;left:0;right:0;bottom:14px;text-align:center;font-size:17px;font-weight:600;text-shadow:0 1px 4px #000;padding:0 12px}
+#idle{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:24px;color:var(--sky)}
+#bar{position:absolute;left:0;top:0;height:5px;width:0;background:var(--pink)}
+#target{position:absolute;right:10px;top:10px;width:34%;max-width:150px;aspect-ratio:1;background:rgba(6,26,46,.8);border-radius:50%}
+#target circle.dot{fill:none;stroke:var(--sky);stroke-width:3}
+#target circle.dot.done{fill:var(--ok);stroke:var(--ok)}
+#target circle#cur{fill:var(--pink)}
+.controls{padding:0 16px 18px;display:grid;gap:10px}
+button{font:600 18px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:52px;border-radius:14px;border:0;background:var(--sky);color:var(--bg);cursor:pointer}
+button.ghost{background:transparent;color:var(--sky);border:2px solid var(--sky);min-height:44px;font-size:16px}
+button:disabled{opacity:.45}
+button:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+.row{display:flex;gap:10px}.row button{flex:1}
+#result{display:none;margin:0 16px 12px;padding:16px;border-radius:16px;background:#0f3157}
+#result h2{margin:0 0 4px;font-size:26px;font-weight:600}
+#result.genuine h2{color:var(--ok)}#result.unclear h2,#result.retry h2,#result.incomplete h2{color:var(--warn)}#result.fail h2{color:var(--pink)}
+.meter{height:10px;border-radius:5px;background:#06223d;overflow:hidden;margin:8px 0 2px}.meter i{display:block;height:100%;background:var(--sky)}
+.small{font-size:13px;color:var(--sky)}
+details{margin:0 16px 18px;color:var(--sky)}
+details label{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:8px 0;color:var(--ink)}
+details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px solid var(--sky);background:#06223d;color:var(--ink)}
+@media(prefers-reduced-motion:reduce){#box{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Label check</h1>
+  <p>Lay the label flat, torch on, code patch in the box with the arrow up. Tap Check, then tilt to each dot.</p>
+  <p id="offline" class="small" hidden>No signal. That's fine, checks work offline.</p>
+</header>
+
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <div id="idle"><p>Tap <b>Start camera</b> to begin.<br>Allow camera and motion access when your phone asks.</p></div>
+  <div id="box" hidden></div>
+  <svg id="target" viewBox="-30 -30 60 60" hidden aria-label="Tilt target">
+    <circle cx="0" cy="0" r="20" fill="none" stroke="rgba(143,211,255,.25)" stroke-width="1"/>
+    <g id="dots"></g>
+    <circle id="cur" r="3" cx="0" cy="0"/>
+  </svg>
+  <div id="bar"></div>
+  <div id="hint"></div>
+</div>
+
+<section id="result" aria-live="polite">
+  <h2 id="rTitle"></h2>
+  <div id="rText"></div>
+  <div id="meters">
+    <div class="small" style="margin-top:10px" id="m1l">Code cells matched</div>
+    <div class="meter"><i id="m1"></i></div>
+    <div class="small" style="margin-top:6px" id="m2l">Tilt angles covered</div>
+    <div class="meter"><i id="m2"></i></div>
+  </div>
+</section>
+
+<div class="controls">
+  <button id="start">Start camera</button>
+  <button id="check" hidden>Check label</button>
+  <div class="row"><button id="torch" class="ghost" hidden>Torch: off</button><button id="done" class="ghost" hidden>Finish now</button></div>
+</div>
+
+<details>
+  <summary>More options and settings for testing</summary>
+  <p class="small">Quick flash check: for labels without a hidden code. It only tells a flat print from a micromirror surface, so it can't catch close fakes.</p>
+  <button id="quick" class="ghost" disabled>Quick flash check</button>
+  <p class="small">Settings are for tuning with real samples and are saved on this phone only.</p>
+  <label>Code: cells that must match <input id="minMatch" type="number" step="0.05" inputmode="decimal"></label>
+  <label>Code: flash needed to read a cell <input id="minStrength" type="number" step="0.1" inputmode="decimal"></label>
+  <label>Code: longest scan (seconds) <input id="maxSecs" type="number" step="1" inputmode="decimal"></label>
+  <label>Quick: cell must change by <input id="cellSwing" type="number" step="0.05" inputmode="decimal"></label>
+  <label>Quick: flashing area for genuine <input id="activeGenuine" type="number" step="0.01" inputmode="decimal"></label>
+  <label>Quick: flash strength for genuine <input id="glintGenuine" type="number" step="0.1" inputmode="decimal"></label>
+  <label>Quick: scan time (seconds) <input id="secs" type="number" step="0.5" inputmode="decimal"></label>
+  <button id="reset" class="ghost">Reset to defaults</button>
+  <p class="small" id="dbg"></p>
+</details>
+
+<script src="analyze.js"></script>
+<script src="codes.js"></script>
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const L = window.LabelCheck;
+  const DEF = { minMatch: 0.7, minStrength: 2.2, maxSecs: 25, cellSwing: L.DEFAULTS.cellSwing, activeGenuine: L.DEFAULTS.activeGenuine, glintGenuine: L.DEFAULTS.glintGenuine, secs: 4 };
+  const KEYS = Object.keys(DEF);
+  const cam = $('cam'), box = $('box'), hint = $('hint');
+  let stream = null, track = null, torchOn = false, busy = false, stopEarly = false;
+  let tilt = null; // latest {ax, ay} from the motion sensor, degrees
+
+  // ---- settings ----
+  function loadSettings() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('labelcheck.settings') || '{}'); } catch (e) {}
+    const d = Object.assign({}, DEF, s);
+    for (const k of KEYS) $(k).value = d[k];
+  }
+  function settings() {
+    const o = {};
+    for (const k of KEYS) { const v = parseFloat($(k).value); o[k] = isNaN(v) ? DEF[k] : v; }
+    return o;
+  }
+  function saveSettings() { try { localStorage.setItem('labelcheck.settings', JSON.stringify(settings())); } catch (e) {} }
+  for (const k of KEYS) $(k).addEventListener('change', saveSettings);
+  $('reset').addEventListener('click', () => { try { localStorage.removeItem('labelcheck.settings'); } catch (e) {} loadSettings(); });
+  loadSettings();
+
+  // ---- motion sensor ----
+  // Phone held screen up over a flat label: gamma = tilt left/right, beta = tilt toward/away.
+  function onTilt(e) { if (e.beta != null && e.gamma != null) tilt = { ax: e.gamma, ay: e.beta }; }
+  async function startTilt() {
+    try {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const r = await DeviceOrientationEvent.requestPermission(); // iPhone asks the user
+        if (r !== 'granted') return false;
+      }
+    } catch (e) { return false; }
+    addEventListener('deviceorientation', onTilt);
+    return true;
+  }
+
+  // ---- camera and torch ----
+  async function setTorch(on) {
+    if (!track) return false;
+    try { await track.applyConstraints({ advanced: [{ torch: on }] }); torchOn = on; } catch (e) { torchOn = false; }
+    $('torch').textContent = 'Torch: ' + (torchOn ? 'on' : 'off');
+    return torchOn;
+  }
+
+  async function start() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      $('idle').textContent = 'This browser cannot use the camera here. Open the app in Chrome (Android) or Safari (iPhone).';
+      return;
+    }
+    $('start').disabled = true;
+    const tiltAsked = startTilt(); // must start from the tap on iPhone
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+    } catch (e) {
+      $('idle').textContent = 'Camera access was refused or is unavailable (' + e.name + '). Allow camera access for this app in your browser settings, then reload.';
+      $('start').disabled = false;
+      return;
+    }
+    await tiltAsked;
+    cam.srcObject = stream;
+    track = stream.getVideoTracks()[0];
+    $('idle').hidden = true; box.hidden = false;
+    $('start').hidden = true; $('check').hidden = false; $('quick').disabled = false;
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    if (caps.torch) { $('torch').hidden = false; await setTorch(true); }
+    hint.textContent = torchOn ? 'Put the code patch in the box, about a hand-width away.'
+      : 'Turn on a small bright light right beside the camera, then put the code patch in the box.';
+  }
+  $('start').addEventListener('click', start);
+  $('torch').addEventListener('click', () => setTorch(!torchOn));
+  $('done').addEventListener('click', () => { stopEarly = true; });
+
+  // ---- sampling: brightness of a grid of cells inside the box ----
+  const cv = document.createElement('canvas');
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  // inset: share of each cell's edge to skip, so neighbouring cells don't bleed in.
+  function grab(grid, inset) {
+    const vw = cam.videoWidth, vh = cam.videoHeight;
+    if (!vw) return null;
+    const px8 = 8, size = grid * px8;
+    cv.width = cv.height = size;
+    const sr = $('stage').getBoundingClientRect(), br = box.getBoundingClientRect();
+    const scale = Math.max(sr.width / vw, sr.height / vh);
+    const ox = (sr.width - vw * scale) / 2, oy = (sr.height - vh * scale) / 2;
+    const sx = (br.left - sr.left - ox) / scale, sy = (br.top - sr.top - oy) / scale, sw = br.width / scale;
+    cx.drawImage(cam, sx, sy, sw, sw, 0, 0, size, size);
+    const px = cx.getImageData(0, 0, size, size).data;
+    const out = new Float32Array(grid * grid), cnt = new Uint16Array(grid * grid);
+    const lo = Math.floor(px8 * inset), hi = px8 - lo;
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+      const ix = x % px8, iy = y % px8;
+      if (ix < lo || ix >= hi || iy < lo || iy >= hi) continue;
+      const i = (y * size + x) * 4, c = Math.floor(y / px8) * grid + Math.floor(x / px8);
+      out[c] += 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]; cnt[c]++;
+    }
+    for (let c = 0; c < out.length; c++) out[c] /= cnt[c] || 1;
+    return out;
+  }
+
+  // ---- tilt target ----
+  const R = 20 / L.TILT; // drawing units per degree
+  $('dots').innerHTML = L.SYMBOLS.map(([x, y], k) => `<circle class="dot" id="dot${k}" r="4" cx="${x * R}" cy="${y * R}"/>`).join('');
+  function drawTarget(visited) {
+    L.SYMBOLS.forEach(([x, y], k) => {
+      $('dot' + k).classList.toggle('done', visited.some(([vx, vy]) => Math.hypot(vx - x, vy - y) <= 3));
+    });
+    if (tilt) {
+      $('cur').setAttribute('cx', Math.max(-28, Math.min(28, tilt.ax * R)));
+      $('cur').setAttribute('cy', Math.max(-28, Math.min(28, tilt.ay * R)));
+    }
+  }
+
+  // ---- results ----
+  const TEXT = {
+    genuine: ['Genuine', 'The hidden mirror code matched.'],
+    unclear: ['Not sure, scan again', 'Part of the code matched. Keep the label flat and the patch in the box, and move slowly to each dot.'],
+    incomplete: ['Scan not finished', 'Tilt the phone until every dot on the target turns green.'],
+    fail: ['Not genuine', 'The hidden mirror code was missing or wrong. Scan once more to be sure before rejecting the item.'],
+    retry: ['Try again', ''],
+  };
+  const QTEXT = {
+    genuine: ['Micromirror surface', 'The label flashes like a micromirror surface. This quick check cannot catch close fakes; use the hidden code check where the label has one.'],
+    unclear: ['Not sure, try again', 'Some flashing was seen, but not enough to be confident.'],
+    fail: ['No micromirror flash', 'The label did not flash like a micromirror surface. A flat print or copy looks like this.'],
+    retry: ['Try again', ''],
+  };
+
+  function show(r, text, m1, m1l, m2, m2l) {
+    const el = $('result');
+    el.className = r.verdict; el.style.display = 'block';
+    let t = text[r.verdict][1];
+    if (r.verdict === 'genuine' && r.design) t += ' Design: ' + r.design + '.';
+    $('rTitle').textContent = text[r.verdict][0];
+    $('rText').textContent = r.reason && text[r.verdict][1] === '' ? r.reason : t;
+    $('m1l').textContent = m1l; $('m1').style.width = Math.round(Math.min(1, m1) * 100) + '%';
+    $('m2l').textContent = m2l; $('m2').style.width = Math.round(Math.min(1, m2) * 100) + '%';
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function begin() {
+    busy = true; stopEarly = false;
+    $('check').disabled = true; $('quick').disabled = true; box.classList.add('busy');
+    $('result').style.display = 'none';
+  }
+  function end() {
+    box.classList.remove('busy'); $('bar').style.width = '0'; $('target').setAttribute('hidden', ''); $('done').hidden = true;
+    busy = false; $('check').disabled = false; $('quick').disabled = false;
+    hint.textContent = 'Tap Check label to scan again.';
+  }
+
+  // Hidden code check: tilt to each dot while the camera watches the code cells.
+  async function check() {
+    if (busy) return;
+    if (!tilt) {
+      // No motion sensor readings: fall back to the quick check.
+      hint.textContent = 'Tilt sensor not available, running the quick flash check instead.';
+      return quick();
+    }
+    begin();
+    const s = settings(), samples = [], t0 = performance.now(), maxMs = s.maxSecs * 1000;
+    $('target').removeAttribute('hidden'); $('done').hidden = false;
+    hint.textContent = 'Keep the patch in the box and tilt to each dot.';
+    let doneAt = 0;
+    await new Promise(fin => {
+      const tick = () => {
+        const el = performance.now() - t0;
+        const cells = grab(L.CODE_N, 0.25);
+        if (cells && tilt) samples.push({ ax: tilt.ax, ay: tilt.ay, cells });
+        const visited = samples.map(p => [p.ax, p.ay]);
+        drawTarget(visited);
+        $('bar').style.width = Math.min(100, el / maxMs * 100) + '%';
+        if (!doneAt && L.coverage(visited) >= 1) { doneAt = el; hint.textContent = 'All dots done, back to flat…'; }
+        if (stopEarly || el >= maxMs || (doneAt && el - doneAt > 1200)) fin(); else setTimeout(tick, 50);
+      };
+      tick();
+    });
+    const r = L.verifyCode(samples, L.KNOWN, { minMatch: s.minMatch, minStrength: s.minStrength });
+    show(r, TEXT, r.match || 0, 'Code cells matched', r.cover || 0, 'Tilt angles covered');
+    $('dbg').textContent = `Last code scan: ${samples.length} readings, matched ${Math.round((r.match || 0) * 100)}%, wrong ${Math.round((r.wrong || 0) * 100)}%, unread ${Math.round((r.unread || 0) * 100)}%, turn ${r.turn ?? '-'}°, level offset ${r.offset ? r.offset.map(v => v.toFixed(1)).join(', ') : '-'}`;
+    end();
+  }
+  $('check').addEventListener('click', check);
+
+  // Quick flash check: any micromirror flash at all (no code).
+  async function quick() {
+    if (busy) return;
+    begin();
+    const s = settings(), ms = s.secs * 1000, frames = [], t0 = performance.now();
+    hint.textContent = 'Tilt slowly left and right…';
+    await new Promise(fin => {
+      const tick = () => {
+        const el = performance.now() - t0;
+        $('bar').style.width = Math.min(100, el / ms * 100) + '%';
+        const f = grab(12, 0); if (f) frames.push(f);
+        if (el < ms) setTimeout(tick, 60); else fin();
+      };
+      tick();
+    });
+    const r = L.analyze(frames, { cellSwing: s.cellSwing, activeGenuine: s.activeGenuine, glintGenuine: s.glintGenuine });
+    show(r, QTEXT, (r.active || 0) / 0.4, 'Flashing area', ((r.glint || 1) - 1) / 3, 'Flash strength');
+    $('dbg').textContent = r.frames ? `Last quick scan: ${r.frames} frames, flashing area ${(r.active * 100).toFixed(0)}%, flash strength ${r.glint.toFixed(2)}x, light ${r.avgLight.toFixed(0)}` : '';
+    end();
+  }
+  $('quick').addEventListener('click', quick);
+
+  // Free the camera (and torch) when the app is hidden.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && stream && !busy) {
+      stream.getTracks().forEach(t => t.stop()); stream = track = null; torchOn = false;
+      cam.srcObject = null; box.hidden = true; $('idle').hidden = false;
+      $('start').hidden = false; $('start').disabled = false; $('check').hidden = true; $('torch').hidden = true; $('quick').disabled = true;
+      hint.textContent = '';
+    }
+  });
+
+  // Save the app on the phone so it works with no signal after the first visit.
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!navigator.onLine) $('offline').hidden = false;
+  addEventListener('online', () => $('offline').hidden = true);
+  addEventListener('offline', () => $('offline').hidden = false);
+
+  window.__labelcheck = { grab, check, quick, setTilt: t => { tilt = t; } }; // used by automated tests
+}
+</script>
+</body>
+</html>
