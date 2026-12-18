@@ -34,6 +34,9 @@ button.ghost{background:transparent;color:var(--sky);border:2px solid var(--sky)
 button:disabled{opacity:.45}
 button:focus-visible,input:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
 .row{display:flex;gap:10px}.row button{flex:1}
+#unlock{margin:0 16px 12px;padding:16px;border-radius:16px;background:#0f3157}
+#unlock h2{margin:0 0 4px;font-size:22px}
+#unlock input{flex:2;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--sky);background:#06223d;color:var(--ink);min-height:48px}
 #result{display:none;margin:0 16px 12px;padding:16px;border-radius:16px;background:#0f3157}
 #result h2{margin:0 0 4px;font-size:26px;font-weight:600}
 #result.genuine h2{color:var(--ok)}#result.unclear h2,#result.retry h2,#result.incomplete h2{color:var(--warn)}#result.fail h2{color:var(--pink)}
@@ -60,6 +63,13 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
   <div id="hint"></div>
 </div>
 <div class="sizer" id="sizer" hidden><label for="boxSize">Box size</label><input id="boxSize" type="range" min="12" max="80" value="40"></div>
+
+<section id="unlock" hidden>
+  <h2>Unlock this phone</h2>
+  <p>Enter the passcode from Lumenco once. After that, checks work without it, even offline.</p>
+  <form id="unlockForm"><div class="row"><input id="pass" type="password" autocomplete="off" aria-label="Passcode"><button id="unlockBtn" type="submit">Unlock</button></div></form>
+  <p class="small" id="unlockMsg"></p>
+</section>
 
 <section id="result" aria-live="polite">
   <h2 id="rTitle"></h2>
@@ -98,7 +108,6 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
 
 <script src="analyze.js"></script>
 <script src="key.js"></script>
-<script src="keys.js"></script>
 <script>
 {
   const $ = id => document.getElementById(id);
@@ -269,9 +278,39 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
     hint.textContent = 'Tap Check label to scan again.';
   }
 
+  // ---- keys: stored encrypted in the app, unlocked once per phone with a passcode ----
+  function savedKeys() {
+    try { const k = JSON.parse(localStorage.getItem('labelcheck.keys') || 'null'); if (k && Object.keys(k).length) return k; } catch (e) {}
+    return null;
+  }
+  async function unlock(pass) {
+    const enc = await (await fetch('keys.enc.json')).json();
+    const b = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(enc.salt), iterations: enc.iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.iv) }, key, b(enc.data));
+    const keys = JSON.parse(new TextDecoder().decode(plain));
+    try { localStorage.setItem('labelcheck.keys', JSON.stringify(keys)); } catch (e) {}
+    return keys;
+  }
+  $('unlockForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('unlockBtn').disabled = true; $('unlockMsg').textContent = 'Unlocking…';
+    try {
+      await unlock($('pass').value);
+      $('pass').value = ''; $('unlock').hidden = true; $('unlockMsg').textContent = '';
+      hint.textContent = 'Unlocked. Tap Check label.';
+    } catch (err) {
+      $('unlockMsg').textContent = 'That passcode did not work. Check it and try again.';
+    }
+    $('unlockBtn').disabled = false;
+  });
+
   // Hidden key check.
   async function check() {
     if (busy) return;
+    const KEYS = savedKeys();
+    if (!KEYS) { $('unlock').hidden = false; $('pass').focus(); return; }
     if (!ori) {
       hint.textContent = 'Tilt sensor not available, running the quick flash check instead.';
       return quick();
@@ -298,7 +337,7 @@ details input{width:6em;font-size:16px;padding:6px;border-radius:8px;border:1px 
     });
     hint.textContent = 'Checking…';
     await new Promise(r => setTimeout(r, 30)); // let the screen update
-    const r = MK.verifyKey(map, MK.KEYS, { minScore: s.minScore, tol: s.tol, maxExtra: s.maxExtra, maxShift: s.maxShift, flips: [s.flip >= 0 ? 1 : -1] });
+    const r = MK.verifyKey(map, KEYS, { minScore: s.minScore, tol: s.tol, maxExtra: s.maxExtra, maxShift: s.maxShift, flips: [s.flip >= 0 ? 1 : -1] });
     show(r, TEXT, (r.pass || 0) / (r.keys || 8), `Hidden angles found: ${r.pass || 0} of ${r.keys || 8}`, r.cover || 0, 'Tilt angles covered');
     $('dbg').textContent = `Last key scan: ${r.frames} frames, ${r.pass || 0}/${r.keys || '-'} keys, ${r.spots} spots, ${r.extra ?? '-'} stray, mean error ${r.meanErr != null ? r.meanErr.toFixed(2) : '-'}°, turn ${r.rot ?? '-'}°, torch offset ${r.shift ? r.shift.join(', ') : '-'}`;
     end();

@@ -2,17 +2,28 @@
 // key reader. Run: node tests/sim-key.js
 const K = require('../key.js');
 const D2R = Math.PI / 180;
-const KEYSET = [[6.1, 84], [7.7, 8], [13.2, 295], [9.3, 209], [13.9, 76], [12.6, 125], [12.9, 160], [13.8, 260]];
-const OTHER = [[13.7, 291], [11.4, 232], [8.2, 97], [9.4, 181], [7.7, 14], [6.8, 273], [11.8, 333], [13.8, 136]];
 
-let seed = 11;
+
+
+let seed = (Date.now() % 100000) + 11;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
 const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0; return (h & 0xffff) / 0xffff; };
+// Test keys are made fresh each run, so no real key is ever written here.
+function randomKey() {
+  let ks = [], tries = 0;
+  while (ks.length < 8) {
+    if (++tries > 5000) { ks = []; tries = 0; }
+    const t = 6 + rnd() * 8, d = rnd() * 360, v = [t * Math.cos(d * D2R), t * Math.sin(d * D2R)];
+    if (ks.every(([t2, d2]) => Math.hypot(v[0] - t2 * Math.cos(d2 * D2R), v[1] - t2 * Math.sin(d2 * D2R)) > 7.5)) ks.push([t, d]);
+  }
+  return ks;
+}
+const KEYSET = randomKey(), OTHER = randomKey();
 const keyVec = ([t, d]) => [t * Math.cos(d * D2R), t * Math.sin(d * D2R)];
 
 function makePiece(kind, o = {}) {
-  const keys = (kind === 'wrongkeys' ? OTHER : KEYSET).map(keyVec);
+  const keys = (o.keys || (kind === 'wrongkeys' ? OTHER : KEYSET)).map(keyVec);
   const withKeys = ['genuine', 'clone', 'wrongkeys'].includes(kind);
   const notch = withKeys;
   const amp = o.amp ?? 18, P = [7, 11, 9];
@@ -96,7 +107,7 @@ function scan(piece, opt = {}) {
     const g = render(piece, ori, cam, view, gw);
     K.addFrame(map, g, gw, gw, view, { alpha: ori.alpha + sens * gauss(), beta: ori.beta + sens * gauss(), gamma: ori.gamma + sens * gauss() }, 66);
   }
-  return K.verifyKey(map, { 'Lumenco key 1': KEYSET });
+  return K.verifyKey(map, { 'test key': KEYSET });
 }
 
 module.exports = { makePiece, render, scan, KEYSET };

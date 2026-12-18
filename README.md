@@ -14,7 +14,8 @@ the wallpaper and turned any way.
 ## Files
 - index.html: the app screen
 - key.js: hidden key reader
-- keys.js: the keys the app recognises
+- keys.enc.json: the keys the app recognises, encrypted with a passcode
+- tools/: make a new key and encrypt keys (run privately)
 - analyze.js: quick flash check (for pieces without a key)
 - sw.js, manifest.webmanifest, icons: installable and offline
 - tests/sim-key.js: simulated camera scans of genuine pieces and fakes (`node tests/sim-key.js`)
@@ -25,10 +26,16 @@ When any file changes, bump VERSION in sw.js so phones pick up the new copy.
 ## Hidden key spec (for the design software)
 A key is a list of 8 mirror directions, each [tilt, direction] in degrees:
 tilt from flat, and the compass direction of the tilt in the design's own
-axes (0 = toward +x, 90 = toward +y). Current key "Lumenco key 1":
+axes (0 = toward +x, 90 = toward +y).
 
-    [6.1, 84], [7.7, 8], [13.2, 295], [9.3, 209],
-    [13.9, 76], [12.6, 125], [12.9, 160], [13.8, 260]
+**Real keys are confidential and never go in this public repo.** Make one
+with `node tools/make-key.js`, keep it in a private file such as
+`keys.private.json` (ignored by git), and publish only the encrypted copy:
+
+    node tools/encrypt-keys.js keys.private.json PASSCODE > keys.enc.json
+
+Each phone asks for the passcode once, then keeps the keys and works offline.
+The app never shows the key angles or where the spots were found.
 
 To add the key to a design:
 1. Key mirrors: pick about 5% of mirrors at random, spread evenly over the

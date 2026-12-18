@@ -1,0 +1,3 @@
+# Real keys never go in this public repo
+keys.private.json
+*.private.json
